@@ -15,6 +15,17 @@ class FlightCheckoutStateService extends ChangeNotifier {
   SelectedFlightResponse? _selectedFlight;
   SelectedFlightResponse? get selectedFlight => _selectedFlight;
 
+  AirItinerary? _originalItinerary;
+  AirItinerary? get originalItinerary => _originalItinerary;
+
+  AirItinerary? get checkoutItinerary {
+    final flightItin = _selectedFlight?.airItineraryDTO;
+    if (flightItin != null && (flightItin.itinTotalFare.amount) > 0) {
+      return flightItin;
+    }
+    return _originalItinerary;
+  }
+
   SearchCriteria? _searchCriteria;
   SearchCriteria? get searchCriteria => _searchCriteria;
 
@@ -69,6 +80,7 @@ class FlightCheckoutStateService extends ChangeNotifier {
     _selectedGateway = null;
     _errorMessage = null;
     _searchCriteria = null;
+    _originalItinerary = itinerary;
 
     emailController.clear();
     phoneController.clear();
@@ -114,6 +126,7 @@ class FlightCheckoutStateService extends ChangeNotifier {
     _selectedGateway = null;
     _errorMessage = null;
     _searchCriteria = criteria;
+    _originalItinerary = itinerary;
 
     emailController.clear();
     phoneController.clear();
@@ -123,6 +136,7 @@ class FlightCheckoutStateService extends ChangeNotifier {
   }
 
   Future<void> fetchCheckoutData(AirItinerary itinerary, {SearchCriteria? criteria}) async {
+    _originalItinerary = itinerary;
     if (criteria != null) _searchCriteria = criteria;
     _isLoading = true;
     _errorMessage = null;
@@ -207,15 +221,15 @@ class FlightCheckoutStateService extends ChangeNotifier {
   // --- Actions ---
 
   Future<void> fetchGateways() async {
-    if (_selectedFlight == null) return;
+    if (checkoutItinerary == null) return;
     _isLoading = true;
     notifyListeners();
 
     try {
       _paymentGateways = await _apiService.addPaymentGateways(
-        userCurrency: _selectedFlight!.searchCriteria.currency,
-        paymentLocation: _selectedFlight!.searchCriteria.pos,
-        itineraryJson: _selectedFlight!.airItineraryDTO?.toJson() ?? {},
+        userCurrency: _selectedFlight?.searchCriteria.currency ?? checkoutItinerary?.searchCriteria?.currency ?? 'KWD',
+        paymentLocation: _selectedFlight?.searchCriteria.pos ?? checkoutItinerary?.searchCriteria?.pos ?? 'EG',
+        itineraryJson: checkoutItinerary?.toJson() ?? {},
       );
 
       // Default selection if available
@@ -253,8 +267,8 @@ class FlightCheckoutStateService extends ChangeNotifier {
     num amount = 0;
     if (_selectedBrand != null) {
       amount = _selectedBrand!.itinTotalFare.amount;
-    } else if (_selectedFlight != null) {
-      amount = _selectedFlight!.airItineraryDTO?.itinTotalFare.amount ?? 0;
+    } else {
+      amount = checkoutItinerary?.itinTotalFare.amount ?? 0;
     }
 
     // Add Offline Services
@@ -408,9 +422,11 @@ class FlightCheckoutStateService extends ChangeNotifier {
         "UserSeletedServices": {"SeletedServicesCodes": []},
       },
       "searchId": _selectedFlight!.searchCriteria.searchId,
-      "sequenceNumber": _selectedFlight!.airItineraryDTO?.sequenceNum,
-      "providerKey": _selectedFlight!.airItineraryDTO?.pKey,
-      "pcc": _selectedFlight!.pcc,
+      "sequenceNumber": checkoutItinerary?.sequenceNum,
+      "providerKey": checkoutItinerary?.pKey ?? "",
+      "pcc": _selectedFlight?.pcc.isNotEmpty == true
+          ? _selectedFlight!.pcc
+          : (checkoutItinerary?.pcc ?? ""),
       "token": "",
       "ip": "1.1.1.1",
       "pos": _selectedFlight!.searchCriteria.pos,

@@ -124,7 +124,7 @@ class GlobalStateService extends ChangeNotifier {
     
     final targetCurrency = _currentCurrency!.currencyCode;
 
-    // 1. If the amount is already in the selected currency, don't multiply by rate
+    // 1. If the amount is already in the selected currency, don't format with conversion
     if (currencyCode != null && currencyCode == targetCurrency) {
       return '${amount.toStringAsFixed(2)} $targetCurrency';
     }
@@ -140,8 +140,20 @@ class GlobalStateService extends ChangeNotifier {
        return '${amount.toStringAsFixed(2)} $targetCurrency';
     }
 
-    // 4. Default: Apply rate (assuming amount is in BASE currency if currencyCode is null)
-    final convertedAmount = amount * _currentCurrency!.rate;
+    // 4. Default: Convert from source currency to target currency.
+    // We assume the amount is in the base currency (KWD) if currencyCode is null or empty.
+    double baseAmount = amount;
+    if (currencyCode != null && currencyCode.isNotEmpty) {
+      final source = _availableCurrencies.firstWhere(
+        (c) => c.currencyCode == currencyCode,
+        orElse: () => CurrencyModel(id: 0, currencyCode: '', currencyName: '', isBaseCurrency: false, imageUrl: '', rate: 1.0),
+      );
+      if (source.currencyCode.isNotEmpty && source.rate > 0) {
+        baseAmount = amount / source.rate;
+      }
+    }
+
+    final convertedAmount = baseAmount * _currentCurrency!.rate;
     return '${convertedAmount.toStringAsFixed(2)} $targetCurrency';
   }
 
@@ -152,6 +164,17 @@ class GlobalStateService extends ChangeNotifier {
       return amount;
     }
 
-    return amount * _currentCurrency!.rate;
+    double baseAmount = amount;
+    if (currencyCode != null && currencyCode.isNotEmpty) {
+      final source = _availableCurrencies.firstWhere(
+        (c) => c.currencyCode == currencyCode,
+        orElse: () => CurrencyModel(id: 0, currencyCode: '', currencyName: '', isBaseCurrency: false, imageUrl: '', rate: 1.0),
+      );
+      if (source.currencyCode.isNotEmpty && source.rate > 0) {
+        baseAmount = amount / source.rate;
+      }
+    }
+
+    return baseAmount * _currentCurrency!.rate;
   }
 }

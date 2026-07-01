@@ -12,7 +12,7 @@ class FareBreakdownSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Selector<FlightCheckoutStateService, (SelectedFlightResponse?, Brand?, MergedGate?, num, bool, bool, int)>(
+    return Selector<FlightCheckoutStateService, (SelectedFlightResponse?, Brand?, MergedGate?, num, bool, bool, int, AirItinerary?)>(
       selector: (_, s) => (
         s.selectedFlight,
         s.selectedBrand,
@@ -20,22 +20,23 @@ class FareBreakdownSummary extends StatelessWidget {
         s.totalAmount,
         s.isLoading,
         s.saveBookingLoader,
-        s.currentStep
+        s.currentStep,
+        s.checkoutItinerary,
       ),
       builder: (context, data, _) {
-        final flight = data.$1;
         final selectedBrand = data.$2;
         final selectedGateway = data.$3;
         final total = data.$4;
         final isLoading = data.$5;
         final saveBookingLoader = data.$6;
         final currentStep = data.$7;
+        final checkoutItin = data.$8;
 
         final globalState = context.watch<GlobalStateService>();
 
-        if (flight == null) return const SizedBox.shrink();
+        if (checkoutItin == null) return const SizedBox.shrink();
 
-        final basePrice = flight.airItineraryDTO?.itinTotalFare.amount ?? 0;
+        final basePrice = checkoutItin.itinTotalFare.amount;
         final brandedDiff = selectedBrand != null
             ? (selectedBrand.itinTotalFare.amount - basePrice)
             : 0;
@@ -60,7 +61,7 @@ class FareBreakdownSummary extends StatelessWidget {
                   value: globalState.formatPrice(
                     basePrice.toDouble(),
                     currencyCode:
-                        flight.airItineraryDTO?.itinTotalFare.currencyCode,
+                        checkoutItin.itinTotalFare.currencyCode,
                   ),
                   isDark: isDark,
                 ),
@@ -103,7 +104,7 @@ class FareBreakdownSummary extends StatelessWidget {
                       globalState.formatPrice(
                         total.toDouble(),
                         currencyCode:
-                            flight.airItineraryDTO?.itinTotalFare.currencyCode,
+                            checkoutItin.itinTotalFare.currencyCode,
                       ),
                       style: const TextStyle(
                         color: Colors.white,

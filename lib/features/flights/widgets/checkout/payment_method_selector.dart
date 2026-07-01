@@ -135,7 +135,7 @@ class PaymentMethodSelector extends StatelessWidget {
                     // Fee badge if any
                     if (gateway.amount > 0)
                       Text(
-                        '+ ${globalState.formatPrice(gateway.amount.toDouble())}',
+                        '+ ${globalState.formatPrice(gateway.amount.toDouble(), currencyCode: gateway.currency)}',
                         style: TextStyle(
                           fontSize: 12,
                           color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,

@@ -161,9 +161,9 @@ class AirItinerary {
       stopsTime: json['stopsTime'],
       experiance: json['experiance'] ?? 0,
       referralLink: json['referralLink'],
-      sequenceNum: json['sequenceNum'] ?? 0,
-      pKey: json['pKey']?.toString() ?? '',
-      pcc: json['pcc']?.toString() ?? '',
+      sequenceNum: json['sequenceNum'] ?? json['sequenceNumber'] ?? 0,
+      pKey: json['pKey']?.toString() ?? json['providerKey']?.toString() ?? json['pkey']?.toString() ?? '',
+      pcc: json['pcc']?.toString() ?? json['sCode']?.toString() ?? json['providerPCC']?.toString() ?? '',
       isRefundable: json['isRefundable'] ?? false,
       itinTotalFare: ItinTotalFare.fromJson(json['itinTotalFare'] ?? {}),
       totalDuration: json['totalDuration'] ?? 0,
@@ -947,9 +947,10 @@ class SelectedFlightResponse {
   });
 
   factory SelectedFlightResponse.fromJson(Map<String, dynamic> json) {
+    final airItineraryData = json['airItineraryDTO'] ?? json['airItinerary'] ?? json['airItineraryListDTO'];
     return SelectedFlightResponse(
-      airItineraryDTO: json['airItineraryDTO'] != null
-          ? AirItinerary.fromJson(json['airItineraryDTO'])
+      airItineraryDTO: airItineraryData != null
+          ? AirItinerary.fromJson(airItineraryData)
           : null,
       status: json['status'] ?? '',
       errorMessage: json['errorMessage'] ?? '',
@@ -1099,5 +1100,44 @@ class Country {
       'regionName': regionName,
       'phoneCode': phoneCode,
     };
+  }
+}
+
+class FlightResultsPollingResponse {
+  final FlightSearchResult? airItineraryListDTO;
+  final String searchId;
+  final String status;
+  final int totalProviders;
+  final int completedProviders;
+  final int failedProviders;
+  final bool isCompleted;
+  final SearchResultException? searchResultException;
+
+  FlightResultsPollingResponse({
+    this.airItineraryListDTO,
+    required this.searchId,
+    required this.status,
+    required this.totalProviders,
+    required this.completedProviders,
+    required this.failedProviders,
+    required this.isCompleted,
+    this.searchResultException,
+  });
+
+  factory FlightResultsPollingResponse.fromJson(Map<String, dynamic> json) {
+    return FlightResultsPollingResponse(
+      airItineraryListDTO: json['airItineraryListDTO'] != null
+          ? FlightSearchResult.fromJson(json['airItineraryListDTO'])
+          : null,
+      searchId: json['searchId'] ?? '',
+      status: json['status'] ?? '',
+      totalProviders: json['totalProviders'] ?? 0,
+      completedProviders: json['completedProviders'] ?? 0,
+      failedProviders: json['failedProviders'] ?? 0,
+      isCompleted: json['isCompleted'] ?? false,
+      searchResultException: json['searchResultException'] != null
+          ? SearchResultException.fromJson(json['searchResultException'])
+          : null,
+    );
   }
 }

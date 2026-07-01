@@ -79,4 +79,23 @@ class FlightResultApiService {
       return null;
     }
   }
+
+  Future<FlightResultsPollingResponse?> getFlightsResults(String searchId) async {
+    try {
+      final response = await _apiClient.dio.get(
+        '${Environment.searchFlow}/Flights/FlightsResults',
+        queryParameters: {
+          'SearchId': searchId,
+        },
+      );
+
+      if (response.data != null) {
+        return FlightResultsPollingResponse.fromJson(response.data);
+      }
+      return null;
+    } catch (e) {
+      debugPrint('❌ Error in FlightResultApiService.getFlightsResults: $e');
+      rethrow;
+    }
+  }
 }

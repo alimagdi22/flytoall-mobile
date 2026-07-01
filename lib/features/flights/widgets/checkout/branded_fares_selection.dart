@@ -40,14 +40,8 @@ class BrandedFaresSelection extends StatelessWidget {
             _FareTypeCard(
               title: tr('checkout.brandedFares.economy'),
               brand: null,
-              price:
-                  state
-                      .selectedFlight
-                      ?.airItineraryDTO
-                      ?.itinTotalFare
-                      .amount ??
-                  0,
-              currencyCode: state.selectedFlight?.airItineraryDTO?.itinTotalFare.currencyCode,
+              price: state.checkoutItinerary?.itinTotalFare.amount ?? 0,
+              currencyCode: state.checkoutItinerary?.itinTotalFare.currencyCode,
               isSelected: state.selectedBrand == null,
               onSelect: () => state.selectBrand(null),
               features: [

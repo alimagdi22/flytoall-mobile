@@ -67,6 +67,13 @@ class FlightResultStateService extends ChangeNotifier {
 
   bool _isLoading = false;
   String _error = '';
+  bool _isDisposed = false;
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
 
   // Branded Fares & Fare Rules
   FlightSearchResponse? _brandedFareResponse;
@@ -154,25 +161,82 @@ class FlightResultStateService extends ChangeNotifier {
       );
 
       _response = await _apiService.searchFlight(searchReq);
-      
-      if (_response != null && _response!.airItineraries.isNotEmpty) {
-        _allItineraries = _response!.airItineraries.map((itinerary) {
-          return (itinerary.searchCriteria == null) ? itinerary.copyWith(searchCriteria: _response!.searchCriteria) : itinerary;
-        }).toList();
 
-        _extractFilterBounds();
-        _filters.reset(_absMinPrice, _absMaxPrice, _absMaxDuration, _availableAirlines);
-        applyFilters();
+      if (_response != null) {
+        final initialSearchId = _response!.searchCriteria?.searchId.isNotEmpty == true
+            ? _response!.searchCriteria!.searchId
+            : searchReq.searchId;
+
+        bool dataLoaded = false;
+        String currentSearchId = initialSearchId;
+
+        for (int attempt = 1; attempt <= 30; attempt++) {
+          if (_isDisposed) break;
+
+          await Future.delayed(const Duration(seconds: 1));
+          if (_isDisposed) break;
+
+          try {
+            final pollRes = await _apiService.getFlightsResults(currentSearchId);
+            if (pollRes == null) continue;
+
+            if (pollRes.searchId.isNotEmpty) {
+              currentSearchId = pollRes.searchId;
+            }
+
+            final pollResult = pollRes.airItineraryListDTO;
+            if (pollResult != null && pollResult.airItineraries.isNotEmpty) {
+              final mergedResult = FlightSearchResult(
+                status: pollResult.status.isNotEmpty ? pollResult.status : _response!.status,
+                searchResultException: pollResult.searchResultException ?? _response!.searchResultException,
+                airlines: pollResult.airlines.isNotEmpty ? pollResult.airlines : _response!.airlines,
+                airItineraries: pollResult.airItineraries,
+                searchCriteria: pollResult.searchCriteria ?? _response!.searchCriteria,
+                cabinClasses: pollResult.cabinClasses.isNotEmpty ? pollResult.cabinClasses : _response!.cabinClasses,
+              );
+
+              _response = mergedResult;
+              _allItineraries = mergedResult.airItineraries.map((itinerary) {
+                return (itinerary.searchCriteria == null)
+                    ? itinerary.copyWith(searchCriteria: mergedResult.searchCriteria)
+                    : itinerary;
+              }).toList();
+
+              _extractFilterBounds();
+              _filters.reset(_absMinPrice, _absMaxPrice, _absMaxDuration, _availableAirlines);
+              applyFilters();
+
+              if (!dataLoaded) {
+                dataLoaded = true;
+                _isLoading = false;
+                notifyListeners();
+              }
+            }
+
+            if (pollRes.isCompleted) {
+              break;
+            }
+          } catch (e) {
+            debugPrint('❌ Error in poll iteration $attempt: $e');
+          }
+        }
+
+        if (!dataLoaded && !_isDisposed) {
+          _error = _response?.status == 'Valid' ? 'No flights found for this route.' : 'Search returned an error: ${_response?.status ?? "Unknown"}';
+        }
       } else {
-        _error = _response?.status == 'Valid' ? 'No flights found for this route.' : 'Search returned an error: ${_response?.status ?? "Unknown"}';
+        _error = 'Initial search request failed.';
       }
     } catch (e) {
       _error = 'Failed to fetch flights: $e';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (!_isDisposed) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
+
 
   void _extractFilterBounds() {
     if (_allItineraries.isEmpty) return;

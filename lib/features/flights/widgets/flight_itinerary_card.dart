@@ -181,7 +181,7 @@ class _ItineraryItemState extends State<_ItineraryItem> {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            globalState.formatPrice(itinerary.itinTotalFare.amount.toDouble()),
+                            globalState.formatPrice(itinerary.itinTotalFare.amount.toDouble(), currencyCode: itinerary.itinTotalFare.currencyCode),
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 22,
