@@ -1,0 +1,1 @@
+import{V as i,j as r}from"./chunk-AYSZJJWT.js";var e=class t{cities=[];selectedFlightType="roundtrip";selectedFlight=[];switchDestinations=new r;static \u0275fac=function(o){return new(o||t)};static \u0275prov=i({token:t,factory:t.\u0275fac,providedIn:"root"})};export{e as a};
