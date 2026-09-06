@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/auth_models.dart';
-import '../api/auth_api_service.dart';
-import '../utils/encryption_utils.dart';
+import '../../features/auth/domain/entities/user_entity.dart';
+import '../../features/auth/domain/repositories/auth_repository.dart';
 
 class AuthStateService extends ChangeNotifier {
-  final AuthApiService _apiService;
+  final AuthRepository _authRepository;
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -19,7 +19,7 @@ class AuthStateService extends ChangeNotifier {
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
 
-  AuthStateService(this._apiService) {
+  AuthStateService(this._authRepository) {
     _loadToken();
   }
 
@@ -41,70 +41,47 @@ class AuthStateService extends ChangeNotifier {
     _setLoading(true);
     _errorMessage = null;
 
-    try {
-      final encryptedPassword = EncryptionUtils.encryptPassword(password);
-      final request = LoginRequest(email: email, password: encryptedPassword);
-      final response = await _apiService.login(request);
-
-      if (response.status == 0 && response.token != null) {
-        _token = response.token;
+    final result = await _authRepository.login(email, password);
+    return result.fold(
+      onSuccess: (token) async {
+        _token = token;
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('jwt_token', _token!);
         await prefs.setString('user_email', email);
         await getUserProfile();
         _setLoading(false);
         return true;
-      } else {
-        _errorMessage = response.message ?? 'Login failed';
+      },
+      onFailure: (error) {
+        _errorMessage = error;
         _setLoading(false);
         return false;
-      }
-    } catch (e) {
-      _errorMessage = 'An error occurred during login. Please try again.';
-      _setLoading(false);
-      return false;
-    }
+      },
+    );
   }
 
   Future<bool> register(RegisterRequest request) async {
     _setLoading(true);
     _errorMessage = null;
 
-    try {
-      final encryptedRequest = RegisterRequest(
-        firstName: request.firstName,
-        lastName: request.lastName,
-        username: request.username,
-        email: request.email,
-        password: EncryptionUtils.encryptPassword(request.password),
-        confirmPassword: EncryptionUtils.encryptPassword(request.confirmPassword),
-        phoneNumber: request.phoneNumber,
-        isTemporary: request.isTemporary,
-        isOAuthEnabled: request.isOAuthEnabled,
-      );
-      final response = await _apiService.register(encryptedRequest);
-      _setLoading(false);
-      if (response['status'] == 0) {
-        return true;
-      } else {
-        _errorMessage = response['message'] ?? 'Registration failed';
+    final result = await _authRepository.register(request);
+    _setLoading(false);
+    return result.fold(
+      onSuccess: (_) => true,
+      onFailure: (error) {
+        _errorMessage = error;
         return false;
-      }
-    } catch (e) {
-      _errorMessage = 'An error occurred during registration.';
-      _setLoading(false);
-      return false;
-    }
+      },
+    );
   }
 
   Future<bool> verifyOtp(String otp, String email) async {
     _setLoading(true);
     _errorMessage = null;
 
-    try {
-      final response = await _apiService.verifyOtp(otp, email);
-      if (response['status'] == 0) {
-        final token = response['returnObject']?['token'];
+    final result = await _authRepository.verifyOtp(otp, email);
+    return result.fold(
+      onSuccess: (token) async {
         if (token != null) {
           _token = token;
           final prefs = await SharedPreferences.getInstance();
@@ -114,108 +91,107 @@ class AuthStateService extends ChangeNotifier {
         }
         _setLoading(false);
         return true;
-      } else {
-        _errorMessage = response['message'] ?? 'Verification failed';
+      },
+      onFailure: (error) {
+        _errorMessage = error;
         _setLoading(false);
         return false;
-      }
-    } catch (e) {
-      _errorMessage = 'Verification failed. Please check the OTP.';
-      _setLoading(false);
-      return false;
-    }
+      },
+    );
   }
 
   Future<bool> resendOtp(String email) async {
-    try {
-      final response = await _apiService.resendOtp(email);
-      return response['status'] == 0;
-    } catch (e) {
-      return false;
-    }
+    final result = await _authRepository.resendOtp(email);
+    return result.dataOrNull ?? false;
   }
 
   Future<bool> forgotPassword(String email) async {
     _setLoading(true);
     _errorMessage = null;
-    try {
-      final response = await _apiService.forgetPassword(email);
-      _setLoading(false);
-      if (response['status'] == 0) {
-        return true;
-      } else {
-        _errorMessage = response['message'] ?? 'Failed to send reset link';
+
+    final result = await _authRepository.forgotPassword(email);
+    _setLoading(false);
+    return result.fold(
+      onSuccess: (_) => true,
+      onFailure: (error) {
+        _errorMessage = error;
         return false;
-      }
-    } catch (e) {
-      _errorMessage = 'An error occurred. Please try again.';
-      _setLoading(false);
-      return false;
-    }
+      },
+    );
   }
 
   Future<void> getUserProfile() async {
     if (_token == null) return;
-    try {
-      _user = await _apiService.getUserProfile(_token!);
-      if (_user != null) {
+    final result = await _authRepository.getUserProfile(_token!);
+    result.fold(
+      onSuccess: (entity) async {
+        _user = User(
+          id: entity.id,
+          firstName: entity.firstName,
+          lastName: entity.lastName,
+          email: entity.email,
+          userName: entity.userName,
+          phoneNumber: entity.phoneNumber,
+        );
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('user_email', _user!.email);
-      }
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Error getting profile: $e');
-      final errorMsg = e.toString();
-      if (errorMsg.contains('Invalid token') ||
-          errorMsg.contains('Unauthorized') ||
-          errorMsg.contains('token expired')) {
-        await logout();
-      }
-    }
+        notifyListeners();
+      },
+      onFailure: (error) async {
+        if (error.contains('Invalid token') ||
+            error.contains('Unauthorized') ||
+            error.contains('token expired')) {
+          await logout();
+        }
+      },
+    );
   }
 
   Future<bool> updateProfile(User updatedUser) async {
     if (_token == null) return false;
     _setLoading(true);
-    try {
-      final response = await _apiService.editUserProfile(_token!, updatedUser);
-      if (response['status'] == 0) {
-        if (response['returnObject'] != null) {
-          _user = User.fromJson(response['returnObject']);
-        } else {
-          _user = updatedUser;
-        }
-        _setLoading(false);
-        return true;
-      }
-      _errorMessage = response['message'];
-    } catch (e) {
-      _errorMessage = 'Failed to update profile';
-    }
+    final entity = UserEntity(
+      id: updatedUser.id,
+      firstName: updatedUser.firstName,
+      lastName: updatedUser.lastName,
+      email: updatedUser.email,
+      userName: updatedUser.userName,
+      phoneNumber: updatedUser.phoneNumber,
+    );
+    final result = await _authRepository.updateProfile(_token!, entity);
     _setLoading(false);
-    return false;
+    return result.fold(
+      onSuccess: (updatedEntity) {
+        _user = User(
+          id: updatedEntity.id,
+          firstName: updatedEntity.firstName,
+          lastName: updatedEntity.lastName,
+          email: updatedEntity.email,
+          userName: updatedEntity.userName,
+          phoneNumber: updatedEntity.phoneNumber,
+        );
+        notifyListeners();
+        return true;
+      },
+      onFailure: (error) {
+        _errorMessage = error;
+        return false;
+      },
+    );
   }
 
   Future<bool> changePassword(String oldPassword, String newPassword, String confirmPassword) async {
     if (_token == null) return false;
     _setLoading(true);
-    try {
-      final body = {
-        'oldPassword': EncryptionUtils.encryptPassword(oldPassword),
-        'newPassword': EncryptionUtils.encryptPassword(newPassword),
-        'confirmPassword': EncryptionUtils.encryptPassword(confirmPassword),
-      };
-      final response = await _apiService.changePassword(_token!, body);
-      _setLoading(false);
-      if (response['status'] == 0) {
-        return true;
-      }
-      _errorMessage = response['message'];
-    } catch (e) {
-      _errorMessage = 'Failed to change password';
-    }
+    final result = await _authRepository.changePassword(_token!, oldPassword, newPassword, confirmPassword);
     _setLoading(false);
-    return false;
+    return result.fold(
+      onSuccess: (_) => true,
+      onFailure: (error) {
+        _errorMessage = error;
+        return false;
+      },
+    );
   }
 
   Future<void> logout() async {

@@ -4,7 +4,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/api/api_client.dart';
-import 'core/api/auth_api_service.dart';
 import 'core/api/flight_search_api_service.dart';
 import 'core/routes/app_router.dart';
 import 'core/services/auth_state_service.dart';
@@ -15,6 +14,12 @@ import 'core/api/flight_checkout_api_service.dart';
 import 'core/services/flight_checkout_state_service.dart';
 import 'core/services/global_state_service.dart';
 import 'core/theme/app_theme.dart';
+
+import 'features/auth/data/datasources/auth_remote_data_source.dart';
+import 'features/auth/data/repositories/auth_repository_impl.dart';
+import 'features/auth/domain/repositories/auth_repository.dart';
+import 'features/flights/data/repositories/flight_repository_impl.dart';
+import 'features/flights/domain/repositories/flight_repository.dart';
 
 void main() async {
   // Ensure Flutter bindings are initialized
@@ -34,8 +39,13 @@ void main() async {
         providers: [
           Provider<SharedPreferences>.value(value: prefs),
           Provider<ApiClient>(create: (_) => ApiClient()),
-          ProxyProvider<ApiClient, AuthApiService>(
-            update: (context, apiClient, previous) => AuthApiService(apiClient),
+          ProxyProvider<ApiClient, AuthRemoteDataSource>(
+            update: (context, apiClient, previous) =>
+                AuthRemoteDataSourceImpl(apiClient),
+          ),
+          ProxyProvider<AuthRemoteDataSource, AuthRepository>(
+            update: (context, remoteDataSource, previous) =>
+                AuthRepositoryImpl(remoteDataSource),
           ),
           ProxyProvider<ApiClient, FlightSearchApiService>(
             update: (context, apiClient, previous) =>
@@ -44,6 +54,17 @@ void main() async {
           ProxyProvider<ApiClient, FlightResultApiService>(
             update: (context, apiClient, previous) =>
                 FlightResultApiService(apiClient),
+          ),
+          ProxyProvider<ApiClient, FlightCheckoutApiService>(
+            update: (context, apiClient, previous) =>
+                FlightCheckoutApiService(apiClient),
+          ),
+          ProxyProvider2<FlightResultApiService, FlightCheckoutApiService, FlightRepository>(
+            update: (context, resultApi, checkoutApi, previous) =>
+                FlightRepositoryImpl(
+                  resultApiService: resultApi,
+                  checkoutApiService: checkoutApi,
+                ),
           ),
           ChangeNotifierProxyProvider2<
             FlightSearchApiService,
@@ -57,12 +78,12 @@ void main() async {
             update: (context, apiService, prefs, previous) =>
                 previous ?? GlobalStateService(apiService, prefs),
           ),
-          ChangeNotifierProxyProvider<AuthApiService, AuthStateService>(
+          ChangeNotifierProxyProvider<AuthRepository, AuthStateService>(
             create: (context) => AuthStateService(
-              Provider.of<AuthApiService>(context, listen: false),
+              Provider.of<AuthRepository>(context, listen: false),
             ),
-            update: (context, authApiService, previous) =>
-                previous ?? AuthStateService(authApiService),
+            update: (context, authRepo, previous) =>
+                previous ?? AuthStateService(authRepo),
           ),
           ChangeNotifierProxyProvider2<
             FlightSearchApiService,
@@ -93,10 +114,6 @@ void main() async {
                 previous ??
                 FlightResultStateService(apiService, searchState, globalState),
           ),
-          ProxyProvider<ApiClient, FlightCheckoutApiService>(
-            update: (context, apiClient, previous) =>
-                FlightCheckoutApiService(apiClient),
-          ),
           ChangeNotifierProxyProvider<
             FlightCheckoutApiService,
             FlightCheckoutStateService
@@ -108,7 +125,7 @@ void main() async {
                 previous ?? FlightCheckoutStateService(apiService),
           ),
         ],
-        child: FlyToAllApp(),
+        child: const FlyToAllApp(),
       ),
     ),
   );

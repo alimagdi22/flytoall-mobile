@@ -163,6 +163,23 @@ class FlightResultStateService extends ChangeNotifier {
       _response = await _apiService.searchFlight(searchReq);
 
       if (_response != null) {
+        // If initial search API already returned flight itineraries, bind data immediately and return
+        if (_response!.airItineraries.isNotEmpty) {
+          _allItineraries = _response!.airItineraries.map((itinerary) {
+            return (itinerary.searchCriteria == null)
+                ? itinerary.copyWith(searchCriteria: _response!.searchCriteria)
+                : itinerary;
+          }).toList();
+
+          _extractFilterBounds();
+          _filters.reset(_absMinPrice, _absMaxPrice, _absMaxDuration, _availableAirlines);
+          applyFilters();
+          _isLoading = false;
+          notifyListeners();
+          return;
+        }
+
+        // Fallback polling only if initial response has no itineraries
         final initialSearchId = _response!.searchCriteria?.searchId.isNotEmpty == true
             ? _response!.searchCriteria!.searchId
             : searchReq.searchId;
